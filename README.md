@@ -8,6 +8,7 @@ Enhance browser-JavaScript support to include JSX/Typescript syntax for websites
 - [Motivation](#motivation)
   - [How it works](#how-it-works)
 - [Usage](#usage)
+  - [Share an HTML file that opens by double-clicking](#share-an-html-file-that-opens-by-double-clicking)
   - [Options](#options)
     - [Compiler choice](#compiler-choice)
   - [Importmaps](#importmaps)
@@ -88,6 +89,100 @@ Here is an example of a simple React application with the `react` and `react-dom
   </head>
   <body>
     <div id="root"></div>
+  </body>
+</html>
+```
+
+## Share an HTML file that opens by double-clicking
+
+Save the example below as `index.html` and share the file. Recipients can save it locally and double-click it to open it in their browser. They need an internet connection to load the compiler and React from the CDNs.
+
+This follows the bucket explorer's fallback. Some browsers fail to start the esm-x compiler worker on a `file://` page. The script before the runtime catches that startup failure, imports the Babel compiler directly, and runs the compiled code as a native module. When the page is served over HTTP or HTTPS, esm-x uses its usual worker and ES Module Shims.
+
+Keep the app source in a single inline `type="esm-x"` script and put any data it needs in the HTML, for example in a `type="application/json"` script. Use an inline native `type="importmap"` with HTTPS URLs for dependencies that allow cross-origin module requests. Bundle or inline any local JSX or TypeScript dependencies because this fallback compiles only the inline entry point.
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Shareable esm-x example</title>
+    <script>
+      if (location.protocol === 'file:') {
+        let started = false;
+        window.addEventListener('unhandledrejection', event => {
+          if (event.reason?.message !== 'Compiler worker failed to load') return;
+          event.preventDefault();
+          if (started) return;
+          started = true;
+
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', startFromFile, { once: true });
+          } else {
+            startFromFile();
+          }
+        });
+
+        async function startFromFile() {
+          const root = document.getElementById('root');
+          const showError = () => {
+            root.textContent = 'Could not start the app. Check your connection and reload.';
+          };
+
+          try {
+            const runtime = document.getElementById('esm-x');
+            const { default: compile } = await import(new URL('scripts/babel.js', runtime.src).href);
+            const app = document.createElement('script');
+            app.type = 'module';
+            app.textContent = await compile({
+              filename: 'app.tsx',
+              source: document.getElementById('app').textContent,
+            });
+            app.addEventListener('error', showError, { once: true });
+            document.body.append(app);
+          } catch (error) {
+            console.error(error);
+            showError();
+          }
+        }
+      }
+    </script>
+    <script
+      id="esm-x"
+      compiler="babel"
+      loading="disabled"
+      crossorigin="anonymous"
+      src="https://cdn.jsdelivr.net/npm/@zachsa/esm-x@1.1.8/dist/index.js"
+    ></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://ga.jspm.io/npm:react@19.2.0/index.js",
+          "react-dom/client": "https://ga.jspm.io/npm:react-dom@19.2.0/client.js"
+        },
+        "scopes": {
+          "https://ga.jspm.io/": {
+            "react-dom": "https://ga.jspm.io/npm:react-dom@19.2.0/index.js",
+            "scheduler": "https://ga.jspm.io/npm:scheduler@0.27.0/index.js"
+          }
+        }
+      }
+    </script>
+    <script
+      async
+      crossorigin="anonymous"
+      src="https://ga.jspm.io/npm:es-module-shims@2.8.4/dist/es-module-shims.js"
+    ></script>
+  </head>
+  <body>
+    <div id="root">Loading…</div>
+    <script id="app" type="esm-x">
+      import React from 'react';
+      import { createRoot } from 'react-dom/client';
+
+      const message: string = 'Hello from a shareable HTML file';
+      createRoot(document.getElementById('root')!).render(<h1>{message}</h1>);
+    </script>
   </body>
 </html>
 ```

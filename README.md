@@ -152,5 +152,4 @@ Test the following cases:
 ```sh
 npm publish --access public
 ```
-
 # Install
